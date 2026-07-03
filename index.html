@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Poker Settler</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --card: #21262d;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --green: #3fb950;
+      --red: #f85149;
+      --gold: #e3b341;
+      --blue: #58a6ff;
+      --r: 12px;
+      --rs: 8px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .app { max-width: 480px; margin: 0 auto; padding: 16px 16px 100px; }
+
+    /* HEADER */
+    .hdr { padding: 20px 0 18px; display: flex; align-items: baseline; gap: 10px; }
+    .hdr h1 { font-size: 22px; font-weight: 700; }
+    .hdr .dt { font-size: 12px; color: var(--muted); margin-left: auto; }
+
+    /* STEP BAR */
+    .steps { display: flex; gap: 6px; margin-bottom: 20px; }
+    .step { flex: 1; height: 3px; border-radius: 2px; background: var(--border); transition: background .2s; }
+    .step.done { background: var(--blue); }
+    .step.active { background: var(--green); }
+
+    /* LABEL */
+    .lbl {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .7px; margin-bottom: 10px;
+    }
+
+    /* CARD */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 16px; margin-bottom: 12px; }
+
+    /* FIELD */
+    .fld { margin-bottom: 14px; }
+    .fld:last-child { margin-bottom: 0; }
+    .fld > label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+
+    input[type="text"], input[type="number"] {
+      width: 100%; background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--rs); color: var(--text); font-size: 16px; padding: 11px 12px;
+      outline: none; -webkit-appearance: none; -moz-appearance: textfield;
+    }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+    input:focus { border-color: var(--blue); }
+
+    /* TOGGLE GROUP */
+    .tog { display: flex; gap: 6px; }
+    .tob {
+      flex: 1; padding: 10px 6px; background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--rs); color: var(--muted); font-size: 13px; text-align: center;
+      cursor: pointer; transition: all .15s; user-select: none;
+    }
+    .tob.on { background: rgba(63,185,80,.12); border-color: var(--green); color: var(--green); font-weight: 600; }
+
+    /* HINT TEXT */
+    .hint { font-size: 11px; color: var(--muted); margin-top: 6px; padding: 0 2px; }
+
+    /* BUTTONS */
+    .btn {
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 14px 20px; border-radius: var(--rs); border: none;
+      font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; transition: opacity .15s;
+    }
+    .btn:active { opacity: .75; }
+    .btn-p  { background: var(--green); color: #000; }
+    .btn-s  { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .btn-g  { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .btn-add { background: rgba(88,166,255,.07); color: var(--blue); border: 1px dashed rgba(88,166,255,.3); font-size: 13px; padding: 10px; }
+    .btn-x  { background: transparent; color: var(--red); border: none; padding: 6px 8px; width: auto; font-size: 14px; cursor: pointer; line-height: 1; flex-shrink: 0; }
+    .btn-row { display: flex; gap: 8px; }
+    .btn-row .btn { flex: 1; }
+
+    /* PLAYER CARD */
+    .pc { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 10px; overflow: hidden; }
+    .pc-top { display: flex; align-items: center; padding: 12px 14px; gap: 8px; border-bottom: 1px solid var(--border); }
+    .pc-top input {
+      flex: 1; background: transparent; border: none; color: var(--text);
+      font-size: 17px; font-weight: 700; outline: none; min-width: 0; padding: 0;
+    }
+    .pc-top input::placeholder { color: var(--border); }
+    .pc-body { padding: 12px 14px; }
+
+    /* BUY-IN ROW */
+    .bi-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+    input.bi-inp {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--rs);
+      color: var(--text); font-size: 15px; padding: 9px 10px; outline: none;
+      -webkit-appearance: none; -moz-appearance: textfield; width: 70px; flex-shrink: 0;
+    }
+    input.bi-inp::-webkit-outer-spin-button,
+    input.bi-inp::-webkit-inner-spin-button { -webkit-appearance: none; }
+    input.bi-inp:focus { border-color: var(--blue); }
+    .bi-label { font-size: 13px; color: var(--muted); flex-shrink: 0; }
+    .bi-eq    { font-size: 13px; color: var(--gold); flex: 1; min-width: 0; }
+    /* rupees mode: wider input */
+    input.bi-inp.wide { width: auto; flex: 1; }
+    .bi-pre { font-size: 15px; color: var(--muted); flex-shrink: 0; }
+
+    /* FINAL CHIPS ROW */
+    .chips-row {
+      display: flex; align-items: center; gap: 10px;
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+    }
+    .chips-row label { font-size: 12px; color: var(--muted); flex-shrink: 0; white-space: nowrap; }
+    .chips-row input {
+      flex: 1; background: var(--card); border: 1px solid var(--border); border-radius: var(--rs);
+      color: var(--text); font-size: 15px; padding: 9px 10px; outline: none;
+      -webkit-appearance: none; -moz-appearance: textfield;
+    }
+    .chips-row input::-webkit-outer-spin-button,
+    .chips-row input::-webkit-inner-spin-button { -webkit-appearance: none; }
+    .chips-row input:focus { border-color: var(--blue); }
+
+    /* PLAYER FOOTER */
+    .pc-foot {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 14px; background: var(--card); border-top: 1px solid var(--border);
+    }
+    .pc-foot .inv { font-size: 12px; color: var(--muted); }
+    .pnl { font-size: 15px; font-weight: 700; }
+    .pnl.pos  { color: var(--green); }
+    .pnl.neg  { color: var(--red); }
+    .pnl.zero { color: var(--muted); }
+
+    /* VALIDATION BAR */
+    .vbar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 11px 14px; border-radius: var(--rs); font-size: 13px; font-weight: 600; margin-bottom: 14px;
+    }
+    .vbar.ok   { background: rgba(63,185,80,.1);  color: var(--green); border: 1px solid rgba(63,185,80,.25); }
+    .vbar.err  { background: rgba(248,81,73,.1);  color: var(--red);   border: 1px solid rgba(248,81,73,.25); }
+    .vbar.wait { background: var(--card); color: var(--muted); border: 1px solid var(--border); }
+
+    /* P&L TABLE */
+    .pnl-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .pnl-tbl th {
+      font-size: 11px; text-transform: uppercase; letter-spacing: .5px;
+      color: var(--muted); padding: 5px 8px; font-weight: 600;
+      border-bottom: 1px solid var(--border); text-align: right;
+    }
+    .pnl-tbl th:first-child { text-align: left; }
+    .pnl-tbl td { padding: 10px 8px; border-bottom: 1px solid rgba(48,54,61,.5); text-align: right; }
+    .pnl-tbl td:first-child { text-align: left; font-weight: 600; }
+    .pnl-tbl tr:last-child td { border-bottom: none; }
+    .pnl-tbl .pos  { color: var(--green); font-weight: 700; }
+    .pnl-tbl .neg  { color: var(--red);   font-weight: 700; }
+    .pnl-tbl .zero { color: var(--muted); }
+
+    /* TRANSACTION CARD */
+    .txn {
+      display: flex; align-items: center; gap: 8px;
+      padding: 12px 14px; background: var(--card); border-radius: var(--rs); margin-bottom: 6px;
+    }
+    .txn-n   { font-size: 12px; color: var(--muted); min-width: 20px; }
+    .txn-fr  { color: var(--red);   font-weight: 600; font-size: 14px; }
+    .txn-arr { color: var(--muted); font-size: 14px; flex-shrink: 0; }
+    .txn-to  { color: var(--green); font-weight: 600; font-size: 14px; }
+    .txn-amt { margin-left: auto; font-weight: 700; color: var(--gold); font-size: 15px; white-space: nowrap; }
+
+    /* FIXED BOTTOM */
+    .fxd {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      padding: 10px 16px 22px;
+      background: linear-gradient(transparent, var(--bg) 35%);
+    }
+    .fxd .inner { max-width: 480px; margin: 0 auto; }
+
+    /* SCREENS */
+    .scr { display: none; }
+    .scr.on { display: block; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <div class="hdr">
+    <h1>🃏 Poker Settler</h1>
+    <span class="dt" id="dt"></span>
+  </div>
+
+  <div class="steps">
+    <div class="step" id="s1"></div>
+    <div class="step" id="s2"></div>
+    <div class="step" id="s3"></div>
+  </div>
+
+  <!-- ── SCREEN 1: SETUP ── -->
+  <div class="scr" id="sc-setup">
+    <div class="card">
+      <div class="lbl">Game Setup</div>
+
+      <div class="fld">
+        <label>1 buy-in value (₹)</label>
+        <input type="number" id="buyin-unit" value="2000" inputmode="numeric" placeholder="2000">
+      </div>
+
+      <div class="fld">
+        <label>Enter buy-ins as</label>
+        <div class="tog">
+          <div class="tob on" data-group="mode" data-m="blinds"># Buy-ins</div>
+          <div class="tob" data-group="mode" data-m="rupees">₹ Rupees</div>
+        </div>
+        <div class="hint" id="mode-hint">You'll type "2" to mean 2 blinds (₹4,000 if 1 blind = ₹2,000)</div>
+      </div>
+
+      <div class="fld">
+        <label>Chip value</label>
+        <div class="tog">
+          <div class="tob on" data-group="chip" data-v="1">1 chip = ₹1</div>
+          <div class="tob" data-group="chip" data-v="0.5">2 chips = ₹1</div>
+          <div class="tob" data-group="chip" data-v="c">Custom</div>
+        </div>
+      </div>
+
+      <div class="fld hidden" id="cust-fld">
+        <label>How many chips = ₹1?</label>
+        <input type="number" id="cpr" value="1" inputmode="decimal" step="0.1" min="0.01" placeholder="e.g. 5">
+      </div>
+    </div>
+
+    <button class="btn btn-p" id="btn-goplayers">Add Players →</button>
+  </div>
+
+  <!-- ── SCREEN 2: PLAYERS ── -->
+  <div class="scr" id="sc-players">
+    <div id="vbar"></div>
+    <div id="plist"></div>
+    <button class="btn btn-add" id="btn-addp">+ Add Player</button>
+  </div>
+
+  <!-- ── SCREEN 3: SETTLEMENT ── -->
+  <div class="scr" id="sc-settle">
+    <div id="svbar"></div>
+
+    <div class="card">
+      <div class="lbl">P&amp;L Summary</div>
+      <table class="pnl-tbl" id="pnl-tbl"></table>
+    </div>
+
+    <div class="card hidden" id="txn-card">
+      <div class="lbl">Who Pays Whom</div>
+      <div id="txn-list"></div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-g" id="btn-back">← Edit</button>
+      <button class="btn btn-s" id="btn-new">New Game</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="fxd hidden" id="fxd">
+  <div class="inner">
+    <button class="btn btn-p" id="btn-settle">View Settlement →</button>
+  </div>
+</div>
+
+<script>
+// ─── STATE ───────────────────────────────────────────────────
+// p.buyins always stored in UNITS (blinds). investedRs() converts to ₹.
+const S = {
+  buyinUnit: 2000,
+  inputMode: 'blinds',  // 'blinds' | 'rupees'
+  chipValue: 1,
+  chipMode: '1',
+  players: []
+};
+
+// ─── INIT ────────────────────────────────────────────────────
+document.getElementById('dt').textContent =
+  new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+bindEvents();
+const resumed = loadState();
+if (!resumed) step(1);
+
+// ─── EVENTS ──────────────────────────────────────────────────
+function bindEvents() {
+  // Universal toggle handler — uses data-group to scope siblings
+  document.querySelectorAll('.tob').forEach(b => {
+    b.addEventListener('click', () => {
+      const group = b.dataset.group;
+      document.querySelectorAll(`.tob[data-group="${group}"]`).forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+
+      if (group === 'chip') {
+        const v = b.dataset.v;
+        S.chipMode = v;
+        const cf = document.getElementById('cust-fld');
+        if (v === 'c') {
+          cf.classList.remove('hidden');
+          S.chipValue = 1 / (parseFloat(document.getElementById('cpr').value) || 1);
+        } else {
+          cf.classList.add('hidden');
+          S.chipValue = parseFloat(v);
+        }
+
+      } else if (group === 'mode') {
+        S.inputMode = b.dataset.m;
+        updModeHint();
+      }
+
+      save(); renderPlayers();
+    });
+  });
+
+  document.getElementById('cpr').addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    if (v > 0) { S.chipValue = 1 / v; save(); renderPlayers(); }
+  });
+
+  document.getElementById('buyin-unit').addEventListener('input', e => {
+    S.buyinUnit = parseFloat(e.target.value) || 0;
+    updModeHint();
+    save();
+  });
+
+  document.getElementById('btn-goplayers').addEventListener('click', () => {
+    S.buyinUnit = parseFloat(document.getElementById('buyin-unit').value) || 2000;
+    if (S.players.length === 0) addPlayer();
+    step(2); save();
+  });
+
+  document.getElementById('btn-addp').addEventListener('click', addPlayer);
+
+  document.getElementById('btn-settle').addEventListener('click', () => {
+    const bad = S.players.filter(p => !p.name.trim() || p.chips === null);
+    if (bad.length) { alert('Fill in all player names and final chip counts first.'); return; }
+    step(3);
+  });
+
+  document.getElementById('btn-back').addEventListener('click', () => step(2));
+
+  document.getElementById('btn-new').addEventListener('click', () => {
+    if (!confirm('Start a new game? All data will be cleared.')) return;
+    S.players = [];
+    save(); step(1);
+  });
+}
+
+function updModeHint() {
+  const hint = document.getElementById('mode-hint');
+  const unit = S.buyinUnit || 2000;
+  if (S.inputMode === 'blinds') {
+    hint.textContent = `Type "2" to mean 2 buy-ins (₹${fmt(2 * unit)} if 1 buy-in = ₹${fmt(unit)})`;
+  } else {
+    hint.textContent = `Type the exact ₹ amount each time a player buys in`;
+  }
+}
+
+// ─── NAVIGATION ──────────────────────────────────────────────
+function step(n) {
+  ['setup','players','settle'].forEach((name, i) => {
+    document.getElementById('sc-' + name).classList.toggle('on', i + 1 === n);
+    const dot = document.getElementById('s' + (i + 1));
+    dot.className = 'step' + (i + 1 < n ? ' done' : i + 1 === n ? ' active' : '');
+  });
+  document.getElementById('fxd').classList.toggle('hidden', n !== 2);
+  if (n === 2) renderPlayers();
+  if (n === 3) renderSettle();
+}
+
+// ─── HELPERS ─────────────────────────────────────────────────
+// p.buyins = array of unit counts (blinds). Multiply by buyinUnit to get ₹.
+function investedRs(p) {
+  const unit = S.buyinUnit || 1;
+  return p.buyins.reduce((s, b) => s + b, 0) * unit;
+}
+
+function pnlOf(p) {
+  if (p.chips === null) return null;
+  return p.chips * S.chipValue - investedRs(p);
+}
+
+// ─── PLAYERS ─────────────────────────────────────────────────
+function addPlayer() {
+  const id = 'p' + Date.now();
+  S.players.push({ id, name: '', buyins: [1], chips: null }); // always 1 unit default
+  save(); renderPlayers();
+  setTimeout(() => {
+    const ns = document.querySelectorAll('.pname');
+    if (ns.length) ns[ns.length - 1].focus();
+  }, 60);
+}
+
+function renderPlayers() {
+  const unit = S.buyinUnit || 1;
+  const isBlind = S.inputMode === 'blinds';
+  const con = document.getElementById('plist');
+
+  con.innerHTML = S.players.map(p => {
+    const pl  = pnlOf(p);
+    const pc  = pl === null ? '' : pl > 0 ? 'pos' : pl < 0 ? 'neg' : 'zero';
+    const pt  = pl === null ? '—' : (pl >= 0 ? '+' : '') + '₹' + fmt(Math.round(pl));
+    const inv = investedRs(p);
+
+    const biRows = p.buyins.map((b, i) => {
+      // b is in units (blinds). Display depends on mode.
+      const dispVal = isBlind ? b : b * unit;
+
+      if (isBlind) {
+        return `
+          <div class="bi-row">
+            <input class="bi-inp" type="number" inputmode="decimal"
+              value="${dispVal}" min="0.5" step="0.5"
+              data-pid="${p.id}" data-i="${i}" onchange="onBI(this)">
+            <span class="bi-label">${b === 1 ? 'buy-in' : 'buy-ins'}</span>
+            <span class="bi-eq">= ₹${fmt(b * unit)}</span>
+            ${p.buyins.length > 1
+              ? `<button class="btn-x" onclick="rmBI('${p.id}',${i})">✕</button>`
+              : '<span style="width:28px"></span>'}
+          </div>`;
+      } else {
+        return `
+          <div class="bi-row">
+            <span class="bi-pre">₹</span>
+            <input class="bi-inp wide" type="number" inputmode="numeric"
+              value="${dispVal}"
+              data-pid="${p.id}" data-i="${i}" onchange="onBI(this)">
+            ${p.buyins.length > 1
+              ? `<button class="btn-x" onclick="rmBI('${p.id}',${i})">✕</button>`
+              : '<span style="width:28px"></span>'}
+          </div>`;
+      }
+    }).join('');
+
+    const rebuyLabel = isBlind
+      ? `+ Add buy-in (1 = ₹${fmt(unit)})`
+      : `+ Add buy-in (₹${fmt(unit)})`;
+
+    return `
+      <div class="pc" id="pc-${p.id}">
+        <div class="pc-top">
+          <input class="pname" type="text" placeholder="Player name"
+            value="${esc(p.name)}" data-pid="${p.id}" oninput="onName(this)">
+          <button class="btn-x" onclick="rmP('${p.id}')">✕</button>
+        </div>
+        <div class="pc-body">
+          <div class="lbl" style="margin-bottom:8px">Buy-ins</div>
+          ${biRows}
+          <button class="btn btn-add" style="padding:8px;font-size:12px;margin-top:2px"
+            onclick="addBI('${p.id}')">${rebuyLabel}</button>
+          <div class="chips-row">
+            <label>Final chips</label>
+            <input type="number" inputmode="numeric" placeholder="e.g. 18400"
+              value="${p.chips !== null ? p.chips : ''}"
+              data-pid="${p.id}" onchange="onChips(this)">
+          </div>
+        </div>
+        <div class="pc-foot" id="pf-${p.id}">
+          <span class="inv">Invested: ₹${fmt(inv)}</span>
+          <span class="pnl ${pc}">${pt}</span>
+        </div>
+      </div>`;
+  }).join('');
+
+  updVbar();
+}
+
+function onName(el) {
+  const p = S.players.find(x => x.id === el.dataset.pid);
+  if (p) { p.name = el.value; save(); }
+}
+
+function onBI(el) {
+  const p = S.players.find(x => x.id === el.dataset.pid);
+  if (!p) return;
+  const raw = parseFloat(el.value) || 0;
+  const unit = S.buyinUnit || 1;
+  // Always store in units. In rupees mode, convert entered ₹ → units.
+  p.buyins[+el.dataset.i] = S.inputMode === 'rupees' ? raw / unit : raw;
+  save(); updFoot(p); updVbar();
+}
+
+function onChips(el) {
+  const p = S.players.find(x => x.id === el.dataset.pid);
+  if (!p) return;
+  const v = el.value.trim();
+  p.chips = v === '' ? null : parseFloat(v);
+  save(); updFoot(p); updVbar();
+}
+
+function addBI(pid) {
+  const p = S.players.find(x => x.id === pid);
+  if (p) { p.buyins.push(1); save(); renderPlayers(); } // always 1 unit
+}
+
+function rmBI(pid, idx) {
+  const p = S.players.find(x => x.id === pid);
+  if (p && p.buyins.length > 1) { p.buyins.splice(idx, 1); save(); renderPlayers(); }
+}
+
+function rmP(pid) {
+  S.players = S.players.filter(x => x.id !== pid);
+  save(); renderPlayers();
+}
+
+function updFoot(p) {
+  const el = document.getElementById('pf-' + p.id);
+  if (!el) return;
+  const inv = investedRs(p);
+  const pl  = pnlOf(p);
+  const pc  = pl === null ? '' : pl > 0 ? 'pos' : pl < 0 ? 'neg' : 'zero';
+  const pt  = pl === null ? '—' : (pl >= 0 ? '+' : '') + '₹' + fmt(Math.round(pl));
+  el.innerHTML = `<span class="inv">Invested: ₹${fmt(inv)}</span><span class="pnl ${pc}">${pt}</span>`;
+}
+
+function updVbar() {
+  const el = document.getElementById('vbar');
+  const ready = S.players.length > 0 && S.players.every(p => p.chips !== null && p.name.trim());
+  if (!ready) {
+    el.innerHTML = '<div class="vbar wait">⏳ Enter all chip counts to validate</div>';
+    return;
+  }
+  const sum = S.players.reduce((s, p) => s + Math.round(pnlOf(p)), 0);
+  if (Math.abs(sum) <= 1) {
+    el.innerHTML = '<div class="vbar ok">✅ Balanced — P&amp;L sums to ₹0</div>';
+  } else if (sum > 0) {
+    el.innerHTML = `<div class="vbar err">❌ +₹${fmt(sum)} surplus — winners claimed ₹${fmt(sum)} too much. Deduct from the top winner's final chips.</div>`;
+  } else {
+    el.innerHTML = `<div class="vbar err">❌ −₹${fmt(Math.abs(sum))} deficit — losers overpaid ₹${fmt(Math.abs(sum))}. Reduce the biggest loser's chip loss.</div>`;
+  }
+}
+
+// ─── SETTLEMENT ──────────────────────────────────────────────
+function renderSettle() {
+  const data = S.players.map(p => {
+    const inv = investedRs(p);
+    const out = Math.round((p.chips || 0) * S.chipValue);
+    const pl  = Math.round(pnlOf(p) || 0);
+    return { name: p.name, inv, out, pl };
+  });
+
+  const sum = data.reduce((s, d) => s + d.pl, 0);
+  const ok  = Math.abs(sum) <= 1;
+
+  document.getElementById('svbar').innerHTML = ok
+    ? '<div class="vbar ok">✅ Books balanced — sum = ₹0</div>'
+    : sum > 0
+      ? `<div class="vbar err">❌ +₹${fmt(sum)} surplus — winners claimed ₹${fmt(sum)} too much. Go back and deduct from the top winner's chips.</div>`
+      : `<div class="vbar err">❌ −₹${fmt(Math.abs(sum))} deficit — losers overpaid ₹${fmt(Math.abs(sum))}. Go back and reduce the biggest loser's chip loss.</div>`;
+
+  const sorted = [...data].sort((a, b) => b.pl - a.pl);
+  document.getElementById('pnl-tbl').innerHTML = `
+    <thead><tr><th>Player</th><th>Buy-in</th><th>Out</th><th>P&amp;L</th></tr></thead>
+    <tbody>
+      ${sorted.map(d => `
+        <tr>
+          <td>${esc(d.name)}</td>
+          <td style="color:var(--muted)">₹${fmt(d.inv)}</td>
+          <td>₹${fmt(d.out)}</td>
+          <td class="${d.pl > 0 ? 'pos' : d.pl < 0 ? 'neg' : 'zero'}">
+            ${d.pl >= 0 ? '+' : ''}₹${fmt(d.pl)}
+          </td>
+        </tr>`).join('')}
+    </tbody>`;
+
+  const tc = document.getElementById('txn-card');
+  if (ok) {
+    tc.classList.remove('hidden');
+    const txns = minSettle(data);
+    document.getElementById('txn-list').innerHTML = txns.length === 0
+      ? '<p style="color:var(--muted);text-align:center;padding:10px">Everyone broke even — no transfers needed.</p>'
+      : txns.map((t, i) => `
+          <div class="txn">
+            <span class="txn-n">${i + 1}.</span>
+            <span class="txn-fr">${esc(t.from)}</span>
+            <span class="txn-arr">→</span>
+            <span class="txn-to">${esc(t.to)}</span>
+            <span class="txn-amt">₹${fmt(t.amt)}</span>
+          </div>`).join('');
+  } else {
+    tc.classList.add('hidden');
+  }
+}
+
+function minSettle(data) {
+  const creds = data.filter(d => d.pl >  0.5).map(d => ({ name: d.name, a: d.pl }));
+  const debts = data.filter(d => d.pl < -0.5).map(d => ({ name: d.name, a: -d.pl }));
+  creds.sort((a, b) => b.a - a.a);
+  debts.sort((a, b) => b.a - a.a);
+
+  const txns = [];
+  let i = 0, j = 0;
+  while (i < creds.length && j < debts.length) {
+    const amt = Math.min(creds[i].a, debts[j].a);
+    txns.push({ from: debts[j].name, to: creds[i].name, amt: Math.round(amt) });
+    creds[i].a -= amt;
+    debts[j].a -= amt;
+    if (creds[i].a < 0.5) i++;
+    if (debts[j].a < 0.5) j++;
+  }
+  return txns;
+}
+
+// ─── PERSISTENCE ─────────────────────────────────────────────
+function save() {
+  try { localStorage.setItem('ps3', JSON.stringify(S)); } catch(e) {}
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem('ps3');
+    if (!raw) return false;
+    Object.assign(S, JSON.parse(raw));
+
+    document.getElementById('buyin-unit').value = S.buyinUnit;
+    document.querySelectorAll('.tob[data-group="chip"]').forEach(b =>
+      b.classList.toggle('on', b.dataset.v === S.chipMode));
+    document.querySelectorAll('.tob[data-group="mode"]').forEach(b =>
+      b.classList.toggle('on', b.dataset.m === S.inputMode));
+    if (S.chipMode === 'c') {
+      document.getElementById('cust-fld').classList.remove('hidden');
+      document.getElementById('cpr').value = +(1 / S.chipValue).toFixed(2);
+    }
+    updModeHint();
+    if (S.players.length > 0) { step(2); return true; }
+  } catch(e) {}
+  return false;
+}
+
+// ─── UTILS ───────────────────────────────────────────────────
+function fmt(n) { return Math.abs(n).toLocaleString('en-IN'); }
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
