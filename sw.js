@@ -1,6 +1,6 @@
 // Poker Settler service worker — cache-first offline shell.
 // Bump CACHE when you change any cached file so phones pull the update.
-const CACHE = 'poker-settler-v1';
+const CACHE = 'poker-settler-v2';
 const ASSETS = [
   './',
   './index.html',

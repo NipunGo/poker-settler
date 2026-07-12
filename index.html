@@ -41,7 +41,13 @@
     /* HEADER */
     .hdr { padding: 20px 0 18px; display: flex; align-items: baseline; gap: 10px; }
     .hdr h1 { font-size: 22px; font-weight: 700; }
-    .hdr .dt { font-size: 12px; color: var(--muted); margin-left: auto; }
+    .hdr .dt { font-size: 12px; color: var(--muted); margin-left: 10px; }
+    .hbtn {
+      margin-left: auto; background: var(--card); border: 1px solid var(--border);
+      color: var(--text); font-size: 12px; font-weight: 600;
+      padding: 7px 12px; border-radius: var(--rs); cursor: pointer;
+    }
+    .hbtn:active { opacity: .7; }
 
     /* STEP BAR */
     .steps { display: flex; gap: 6px; margin-bottom: 20px; }
@@ -194,6 +200,19 @@
     }
     .fxd .inner { max-width: 480px; margin: 0 auto; }
 
+    /* HISTORY */
+    .hgame { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 10px; overflow: hidden; }
+    .hgame-hd { display: flex; align-items: center; gap: 8px; padding: 12px 14px; cursor: pointer; }
+    .hgame-hd .meta { flex: 1; min-width: 0; }
+    .hgame-date { font-size: 15px; font-weight: 700; }
+    .hgame-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .hgame-chev { color: var(--muted); font-size: 11px; transition: transform .15s; }
+    .hgame.open .hgame-chev { transform: rotate(180deg); }
+    .hgame-body { padding: 4px 14px 14px; border-top: 1px solid var(--border); }
+    .hgame-body .subttl { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 14px 0 8px; }
+    .lb-net { font-size: 11px; color: var(--muted); font-weight: 400; }
+    .empty { text-align: center; color: var(--muted); padding: 36px 14px; font-size: 13px; line-height: 1.6; }
+
     /* SCREENS */
     .scr { display: none; }
     .scr.on { display: block; }
@@ -205,6 +224,7 @@
 
   <div class="hdr">
     <h1>🃏 Poker Settler</h1>
+    <button class="hbtn" id="btn-history">📋 History</button>
     <span class="dt" id="dt"></span>
   </div>
 
@@ -272,10 +292,22 @@
       <div id="txn-list"></div>
     </div>
 
+    <button class="btn btn-p hidden" id="btn-save-hist" style="margin-bottom:10px">💾 Save to History</button>
+
     <div class="btn-row">
       <button class="btn btn-g" id="btn-back">← Edit</button>
       <button class="btn btn-s" id="btn-new">New Game</button>
     </div>
+  </div>
+
+  <!-- ── SCREEN 4: HISTORY ── -->
+  <div class="scr" id="sc-history">
+    <div class="card hidden" id="lb-card">
+      <div class="lbl">All-time leaderboard</div>
+      <table class="pnl-tbl" id="lb-tbl"></table>
+    </div>
+    <div class="lbl" id="hist-hd" style="margin-bottom:10px">Past games</div>
+    <div id="hist-list"></div>
   </div>
 
 </div>
@@ -294,8 +326,12 @@ const S = {
   inputMode: 'blinds',  // 'blinds' | 'rupees'
   chipValue: 1,
   chipMode: '1',
-  players: []
+  players: [],
+  savedId: null         // id of history entry if current game was saved
 };
+
+let curStep = 1;        // last game-flow step (1/2/3), so History can return to it
+let viewHistory = false;
 
 // ─── INIT ────────────────────────────────────────────────────
 document.getElementById('dt').textContent =
@@ -363,9 +399,16 @@ function bindEvents() {
   document.getElementById('btn-back').addEventListener('click', () => step(2));
 
   document.getElementById('btn-new').addEventListener('click', () => {
-    if (!confirm('Start a new game? All data will be cleared.')) return;
+    if (!confirm('Start a new game? Current game data will be cleared (saved games stay in History).')) return;
     S.players = [];
+    S.savedId = null;
     save(); step(1);
+  });
+
+  document.getElementById('btn-save-hist').addEventListener('click', saveCurrentGame);
+
+  document.getElementById('btn-history').addEventListener('click', () => {
+    viewHistory ? hideHistory() : showHistory();
   });
 }
 
@@ -381,6 +424,7 @@ function updModeHint() {
 
 // ─── NAVIGATION ──────────────────────────────────────────────
 function step(n) {
+  curStep = n;
   ['setup','players','settle'].forEach((name, i) => {
     document.getElementById('sc-' + name).classList.toggle('on', i + 1 === n);
     const dot = document.getElementById('s' + (i + 1));
@@ -407,6 +451,7 @@ function pnlOf(p) {
 function addPlayer() {
   const id = 'p' + Date.now();
   S.players.push({ id, name: '', buyins: [1], chips: null }); // always 1 unit default
+  S.savedId = null;
   save(); renderPlayers();
   setTimeout(() => {
     const ns = document.querySelectorAll('.pname');
@@ -490,7 +535,7 @@ function renderPlayers() {
 
 function onName(el) {
   const p = S.players.find(x => x.id === el.dataset.pid);
-  if (p) { p.name = el.value; save(); }
+  if (p) { p.name = el.value; S.savedId = null; save(); }
 }
 
 function onBI(el) {
@@ -500,6 +545,7 @@ function onBI(el) {
   const unit = S.buyinUnit || 1;
   // Always store in units. In rupees mode, convert entered ₹ → units.
   p.buyins[+el.dataset.i] = S.inputMode === 'rupees' ? raw / unit : raw;
+  S.savedId = null;
   save(); updFoot(p); updVbar();
 }
 
@@ -508,21 +554,23 @@ function onChips(el) {
   if (!p) return;
   const v = el.value.trim();
   p.chips = v === '' ? null : parseFloat(v);
+  S.savedId = null;
   save(); updFoot(p); updVbar();
 }
 
 function addBI(pid) {
   const p = S.players.find(x => x.id === pid);
-  if (p) { p.buyins.push(1); save(); renderPlayers(); } // always 1 unit
+  if (p) { p.buyins.push(1); S.savedId = null; save(); renderPlayers(); } // always 1 unit
 }
 
 function rmBI(pid, idx) {
   const p = S.players.find(x => x.id === pid);
-  if (p && p.buyins.length > 1) { p.buyins.splice(idx, 1); save(); renderPlayers(); }
+  if (p && p.buyins.length > 1) { p.buyins.splice(idx, 1); S.savedId = null; save(); renderPlayers(); }
 }
 
 function rmP(pid) {
   S.players = S.players.filter(x => x.id !== pid);
+  S.savedId = null;
   save(); renderPlayers();
 }
 
@@ -603,6 +651,18 @@ function renderSettle() {
   } else {
     tc.classList.add('hidden');
   }
+
+  // Save-to-History button: only offered when books balance
+  const sb = document.getElementById('btn-save-hist');
+  if (!ok) {
+    sb.classList.add('hidden');
+  } else {
+    sb.classList.remove('hidden');
+    const saved = !!S.savedId;
+    sb.disabled = saved;
+    sb.style.opacity = saved ? '.6' : '1';
+    sb.textContent = saved ? '✓ Saved to History' : '💾 Save to History';
+  }
 }
 
 function minSettle(data) {
@@ -622,6 +682,171 @@ function minSettle(data) {
     if (debts[j].a < 0.5) j++;
   }
   return txns;
+}
+
+// ─── HISTORY ─────────────────────────────────────────────────
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem('ps3_history') || '[]'); }
+  catch (e) { return []; }
+}
+
+function saveHistory(h) {
+  try { localStorage.setItem('ps3_history', JSON.stringify(h)); } catch (e) {}
+}
+
+function currentGameRecord() {
+  const data = S.players.map(p => ({
+    name: (p.name || '').trim(),
+    inv: investedRs(p),
+    out: Math.round((p.chips || 0) * S.chipValue),
+    pnl: Math.round(pnlOf(p) || 0)
+  }));
+  return {
+    id: 'g' + Date.now(),
+    ts: Date.now(),
+    date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+    players: data,
+    txns: minSettle(data)
+  };
+}
+
+function saveCurrentGame() {
+  const sum = S.players.reduce((s, p) => s + Math.round(pnlOf(p) || 0), 0);
+  if (Math.abs(sum) > 1) { alert('Books aren’t balanced yet — fix the P&L before saving.'); return; }
+  const h = loadHistory();
+  const rec = currentGameRecord();
+  h.unshift(rec);              // newest first
+  saveHistory(h);
+  S.savedId = rec.id;
+  save();
+  renderSettle();
+}
+
+function showHistory() {
+  viewHistory = true;
+  document.querySelector('.steps').classList.add('hidden');
+  document.getElementById('fxd').classList.add('hidden');
+  ['setup','players','settle'].forEach(n => document.getElementById('sc-' + n).classList.remove('on'));
+  renderHistory();
+  document.getElementById('sc-history').classList.add('on');
+  document.getElementById('btn-history').textContent = '✕ Close';
+}
+
+function hideHistory() {
+  viewHistory = false;
+  document.getElementById('sc-history').classList.remove('on');
+  document.querySelector('.steps').classList.remove('hidden');
+  document.getElementById('btn-history').textContent = '📋 History';
+  step(curStep);
+}
+
+function renderHistory() {
+  const h = loadHistory();
+  const list = document.getElementById('hist-list');
+  const lbCard = document.getElementById('lb-card');
+  const histHd = document.getElementById('hist-hd');
+
+  if (h.length === 0) {
+    lbCard.classList.add('hidden');
+    histHd.classList.add('hidden');
+    list.innerHTML = '<div class="empty">No saved games yet.<br>Finish a game and tap “💾 Save to History” on the settlement screen.</div>';
+    return;
+  }
+  histHd.classList.remove('hidden');
+
+  // Leaderboard: net ₹ per player name across every saved game
+  const map = {};
+  h.forEach(g => (g.players || []).forEach(p => {
+    const key = (p.name || '').toLowerCase();
+    if (!key) return;
+    if (!map[key]) map[key] = { name: p.name, net: 0, games: 0 };
+    map[key].net += p.pnl;
+    map[key].games++;
+  }));
+  const lb = Object.values(map).sort((a, b) => b.net - a.net);
+
+  if (lb.length) {
+    lbCard.classList.remove('hidden');
+    document.getElementById('lb-tbl').innerHTML = `
+      <thead><tr><th>Player</th><th>Games</th><th>Net</th></tr></thead>
+      <tbody>
+        ${lb.map(r => `
+          <tr>
+            <td>${esc(r.name)}</td>
+            <td style="color:var(--muted)">${r.games}</td>
+            <td class="${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : 'zero'}">
+              ${r.net > 0 ? '+' : r.net < 0 ? '−' : ''}₹${fmt(r.net)}
+            </td>
+          </tr>`).join('')}
+      </tbody>`;
+  } else {
+    lbCard.classList.add('hidden');
+  }
+
+  // Games list — newest first, tap to expand
+  list.innerHTML = h.map(g => {
+    const players = g.players || [];
+    const sorted = [...players].sort((a, b) => b.pnl - a.pnl);
+    const top = sorted[0];
+    const topLabel = top && top.pnl > 0
+      ? `Top: ${esc(top.name)} +₹${fmt(top.pnl)}`
+      : 'Everyone even';
+
+    const pnlRows = sorted.map(d => `
+      <tr>
+        <td>${esc(d.name)}</td>
+        <td style="color:var(--muted)">₹${fmt(d.inv)}</td>
+        <td>₹${fmt(d.out)}</td>
+        <td class="${d.pnl > 0 ? 'pos' : d.pnl < 0 ? 'neg' : 'zero'}">
+          ${d.pnl >= 0 ? '+' : ''}₹${fmt(d.pnl)}
+        </td>
+      </tr>`).join('');
+
+    const txns = g.txns || [];
+    const txnHtml = txns.length === 0
+      ? '<p style="color:var(--muted);font-size:13px;padding:6px 0">No transfers — everyone broke even.</p>'
+      : txns.map((t, i) => `
+          <div class="txn">
+            <span class="txn-n">${i + 1}.</span>
+            <span class="txn-fr">${esc(t.from)}</span>
+            <span class="txn-arr">→</span>
+            <span class="txn-to">${esc(t.to)}</span>
+            <span class="txn-amt">₹${fmt(t.amt)}</span>
+          </div>`).join('');
+
+    return `
+      <div class="hgame">
+        <div class="hgame-hd" onclick="toggleGame(this)">
+          <div class="meta">
+            <div class="hgame-date">${esc(g.date)}</div>
+            <div class="hgame-sub">${players.length} player${players.length === 1 ? '' : 's'} · ${topLabel}</div>
+          </div>
+          <span class="hgame-chev">▾</span>
+          <button class="btn-x" onclick="event.stopPropagation();delGame('${g.id}')">✕</button>
+        </div>
+        <div class="hgame-body hidden">
+          <div class="subttl">P&amp;L</div>
+          <table class="pnl-tbl">
+            <thead><tr><th>Player</th><th>Buy-in</th><th>Out</th><th>P&amp;L</th></tr></thead>
+            <tbody>${pnlRows}</tbody>
+          </table>
+          <div class="subttl">Who paid whom</div>
+          ${txnHtml}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function toggleGame(hd) {
+  const g = hd.closest('.hgame');
+  g.classList.toggle('open');
+  g.querySelector('.hgame-body').classList.toggle('hidden');
+}
+
+function delGame(id) {
+  if (!confirm('Delete this game from history? This cannot be undone.')) return;
+  saveHistory(loadHistory().filter(g => g.id !== id));
+  renderHistory();
 }
 
 // ─── PERSISTENCE ─────────────────────────────────────────────
